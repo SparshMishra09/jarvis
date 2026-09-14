@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S.</title>
+<style>
+  :root{
+    --bg:#03060b;
+    --cyan:#00d4ff;--cyan-glow:rgba(0,212,255,.55);
+    --mint:#00ffc8;--mint-glow:rgba(0,255,200,.5);
+    --amber:#ffb020;--amber-glow:rgba(255,176,32,.45);
+    --white-glow:rgba(230,247,255,.6);
+    --red:#ff4d5e;
+    --ink:#c8ddf0;--ink-dim:#6a8aaa;--ink-faint:#3a5a78;
+    --mono:'SFMono-Regular',Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+  /* global dark scrollbar — the OS default is light and clashes with the theme */
+  html{scrollbar-width:thin;scrollbar-color:rgba(0,212,255,.30) rgba(0,212,255,.05)}
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-track{background:#03060b}
+  ::-webkit-scrollbar-thumb{background:rgba(0,212,255,.25);border-radius:4px}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(0,212,255,.45)}
+
+  /* scanlines */
+  body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:100;opacity:.35;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px)}
+
+  /* corner brackets */
+  .bracket{position:fixed;width:28px;height:28px;border-color:var(--cyan);pointer-events:none;z-index:50;opacity:.55}
+  .bracket.tl{top:18px;left:18px;border-top:1px solid;border-left:1px solid}
+  .bracket.tr{top:18px;right:18px;border-top:1px solid;border-right:1px solid}
+  .bracket.bl{bottom:18px;left:18px;border-bottom:1px solid;border-left:1px solid}
+  .bracket.br{bottom:18px;right:18px;border-bottom:1px solid;border-right:1px solid}
+
+  /* layout */
+  #wrap{position:relative;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #reactor-wrap{position:relative;width:min(420px,80vw);height:min(420px,80vw);flex-shrink:0}
+  #reactor{width:100%;height:100%}
+
+  /* state label inside reactor */
+  .reactor-label{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;z-index:5}
+  .reactor-label .st{font-family:var(--mono);font-size:9px;letter-spacing:.5em;color:var(--cyan);text-transform:uppercase;opacity:.85}
+
+  /* main title — below the reactor, clear of the animation */
+  #title{font-family:var(--mono);font-size:23px;letter-spacing:.4em;text-indent:.4em;color:#eaf7ff;
+    text-shadow:0 0 22px var(--cyan-glow);margin-top:4px;text-align:center;pointer-events:none}
+
+  /* status line */
+  #status{font-family:var(--mono);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-dim);margin-top:18px;text-align:center;min-height:20px}
+  #status.s-cyan{color:var(--cyan);text-shadow:0 0 10px var(--cyan-glow)}
+  #status.s-mint{color:var(--mint);text-shadow:0 0 10px var(--mint-glow)}
+  #status.s-amber{color:var(--amber);text-shadow:0 0 10px var(--amber-glow)}
+  #status.s-white{color:#eaf7ff;text-shadow:0 0 12px var(--white-glow)}
+
+  /* transcript */
+  #transcript-wrap{width:min(640px,92vw);margin-top:14px;text-align:center;min-height:48px}
+  #transcript{font-family:var(--mono);font-size:12.5px;color:var(--ink);line-height:1.6;min-height:24px}
+  #transcript .partial{color:var(--ink-dim);font-style:italic}
+  #transcript .reply{color:#eaf7ff;text-shadow:0 0 8px rgba(0,212,255,.25)}
+
+  /* controls */
+  #controls{margin-top:20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .btn{font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;
+    background:rgba(0,212,255,.08);color:var(--cyan);border:1px solid rgba(0,212,255,.35);
+    padding:11px 24px;border-radius:3px;cursor:pointer;transition:.2s;outline:none}
+  .btn:hover{background:rgba(0,212,255,.18);box-shadow:0 0 22px rgba(0,212,255,.3)}
+  .btn:active{transform:scale(.97)}
+  .btn.rec{background:rgba(255,77,94,.12);color:#ff8a9a;border-color:rgba(255,77,94,.45);box-shadow:0 0 18px rgba(255,77,94,.25)}
+  .btn.rec:hover{background:rgba(255,77,94,.22);box-shadow:0 0 28px rgba(255,77,94,.4)}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+
+  /* web sources */
+  #sources-wrap{width:min(640px,92vw);margin-top:10px;text-align:left;max-height:120px;overflow-y:auto;
+    scrollbar-width:thin;scrollbar-color:rgba(0,212,255,.30) rgba(0,212,255,.05)}
+  /* dark, on-theme scrollbar (WebKit/Chromium) */
+  #sources-wrap::-webkit-scrollbar{width:6px}
+  #sources-wrap::-webkit-scrollbar-track{background:rgba(0,212,255,.05);border-radius:3px}
+  #sources-wrap::-webkit-scrollbar-thumb{background:rgba(0,212,255,.30);border-radius:3px}
+  #sources-wrap::-webkit-scrollbar-thumb:hover{background:rgba(0,212,255,.5)}
+  #sources{font-family:var(--mono);font-size:10.5px;line-height:1.75;color:var(--ink-faint)}
+  #sources .src-head{color:var(--cyan);letter-spacing:.16em;text-transform:uppercase;font-size:9px;margin-bottom:4px;opacity:.9}
+  #sources a{color:var(--ink-dim);text-decoration:none;border-bottom:1px dotted var(--ink-faint)}
+  #sources a:hover{color:var(--cyan)}
+  #sources .src{margin-bottom:3px}
+  #sources .src .dot{color:var(--mint)}
+
+  /* control hint */
+  #ctrlHint{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint)}
+
+  /* mic-needed hint */
+  #hint{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:150;
+    font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--amber);background:rgba(255,176,32,.07);border:1px solid rgba(255,176,32,.3);
+    padding:8px 16px;border-radius:3px}
+
+  /* top-left info */
+  #hud-tl{position:fixed;top:22px;left:52px;z-index:50;font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--ink-faint);line-height:1.9}
+  #hud-tl span{color:var(--cyan)}
+
+  /* top-right info */
+  #hud-tr{position:fixed;top:22px;right:52px;z-index:50;font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--ink-faint);line-height:1.9;text-align:right}
+  #hud-tr span{color:var(--cyan)}
+
+  .hidden{display:none !important}
+</style>
+</head>
+<body>
+
+<div class="bracket tl"></div><div class="bracket tr"></div>
+<div class="bracket bl"></div><div class="bracket br"></div>
+
+<div id="hud-tl">
+  <div>SYS <span>J.A.R.V.I.S.</span></div>
+  <div>VER <span>0.1.0-alpha</span></div>
+</div>
+<div id="hud-tr">
+  <div>LOC <span>MUMBAI, IN</span></div>
+  <div id="clock">--:--:--</div>
+</div>
+
+<div id="hint" class="hidden">Click anywhere to enable the microphone</div>
+
+<div id="wrap">
+  <div id="reactor-wrap">
+    <canvas id="reactor"></canvas>
+    <div class="reactor-label">
+      <div class="st" id="rState">standby</div>
+    </div>
+  </div>
+  <div id="title">J.A.R.V.I.S.</div>
+  <div id="status">initialising...</div>
+  <div id="transcript-wrap">
+    <div id="transcript"></div>
+  </div>
+  <div id="sources-wrap" class="hidden">
+    <div id="sources"></div>
+  </div>
+  <div id="controls">
+    <button class="btn" id="webBtn" title="Web search mode">WEB · AUTO</button>
+    <span id="ctrlHint" class="mono">click anywhere to enable the microphone</span>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ================================================================
+  //  STATE
+  // ================================================================
+  const STATES = { IDLE:'idle', LISTEN:'listening', THINK:'thinking', SPEAK:'speaking' };
+  let state = STATES.IDLE;
+  let amp = 0.12, target = 0.12;
+  let micOn = false, recognition = null, audioCtx = null, analyser = null, micStream = null;
+  let isSpeaking = false;
+
+  const el = {
+    reactor: document.getElementById('reactor'),
+    rState: document.getElementById('rState'),
+    status: document.getElementById('status'),
+    transcript: document.getElementById('transcript'),
+    sources: document.getElementById('sources'),
+    sourcesWrap: document.getElementById('sources-wrap'),
+    webBtn: document.getElementById('webBtn'),
+    ctrlHint: document.getElementById('ctrlHint'),
+    hint: document.getElementById('hint'),
+    clock: document.getElementById('clock'),
+  };
+
+  // Web-search mode: 'auto' (decide per query), 'on' (always), 'off' (never).
+  const SEARCH_MODES = ['auto', 'on', 'off'];
+  let searchMode = 'auto';
+
+  // ================================================================
+  //  CLOCK
+  // ================================================================
+  function tickClock(){
+    const d = new Date();
+    el.clock.textContent = d.toLocaleTimeString('en-GB',{hour12:false});
+  }
+  setInterval(tickClock, 1000); tickClock();
+
+  // ================================================================
+  //  WEB SPEECH API DETECTION
+  // ================================================================
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const hasSpeech = !!SpeechRecognition;
+  const hasTTS = 'speechSynthesis' in window;
+
+  if(!hasSpeech || !hasTTS){
+    el.status.textContent = 'browser not supported';
+    el.ctrlHint.textContent = 'Chrome or Edge required';
+  }
+
+  // ================================================================
+  //  STATE MACHINE
+  // ================================================================
+  function setState(s, msg){
+    state = s;
+    el.rState.textContent = s;
+    el.status.textContent = msg || s;
+    el.status.className = '';
+    const map = {
+      [STATES.IDLE]:   {cls:'s-cyan',  tgt:0.12},
+      [STATES.LISTEN]: {cls:'s-mint',  tgt:0.45},
+      [STATES.THINK]:  {cls:'s-amber', tgt:0.35},
+      [STATES.SPEAK]:  {cls:'s-white', tgt:0.75},
+    };
+    const cfg = map[s] || map[STATES.IDLE];
+    el.status.classList.add(cfg.cls);
+    if(!micOn) target = cfg.tgt;
+  }
+
+  // ================================================================
+  //  ACTIVATION — auto-enable on load, click fallback for autoplay policy
+  // ================================================================
+  let activating = false;
+  async function activate(){
+    if(micOn || activating || !hasSpeech) return;
+    activating = true;
+    try{
+      micStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+      audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+      if(audioCtx.state === 'suspended'){ try{ await audioCtx.resume(); }catch(e){} }
+      const src = audioCtx.createMediaStreamSource(micStream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.72;
+      src.connect(analyser);
+      micOn = true;
+      el.hint.classList.add('hidden');
+      el.ctrlHint.textContent = 'always listening';
+      initRecognition();
+      setState(STATES.IDLE, 'ready');
+      startListening();
+    }catch(err){
+      // Autoplay / permission policy blocked us — ask for a click instead.
+      console.warn('Activation needs a gesture:', err);
+      el.hint.textContent = 'Click anywhere to enable the microphone';
+      el.hint.classList.remove('hidden');
+      el.ctrlHint.textContent = 'microphone off';
+      setState(STATES.IDLE, 'microphone required');
+    }finally{
+      activating = false;
+    }
+  }
+
+  // Try to go live immediately; browsers that require a user gesture fall back
+  // to the first click / keypress.
+  window.addEventListener('load', () => setTimeout(activate, 250));
+  document.addEventListener('click', () => { if(!micOn) activate(); });
+  document.addEventListener('keydown', () => { if(!micOn) activate(); });
+
+  // ================================================================
+  //  WEB SEARCH TOGGLE  (AUTO -> ON -> OFF)
+  // ================================================================
+  function renderWebBtn(){
+    el.webBtn.textContent = 'WEB · ' + searchMode.toUpperCase();
+    el.webBtn.classList.toggle('rec', searchMode === 'off');
+  }
+  el.webBtn.addEventListener('click', (e) => {
+    e.stopPropagation(); // don't also trigger the mic-activation click handler
+    searchMode = SEARCH_MODES[(SEARCH_MODES.indexOf(searchMode) + 1) % SEARCH_MODES.length];
+    renderWebBtn();
+  });
+  renderWebBtn();
+
+  // ================================================================
+  //  SPEECH RECOGNITION — AUTO-LISTEN
+  // ================================================================
+  function initRecognition(){
+    recognition = new SpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.lang = 'en-IN'; // Indian English
+
+    recognition.onstart = () => {
+      setState(STATES.LISTEN, 'listening...');
+      if(state !== STATES.THINK && state !== STATES.SPEAK){
+        el.transcript.innerHTML = '<span class="partial">Listening...</span>';
+      }
+    };
+
+    recognition.onresult = (e) => {
+      let final = '', partial = '';
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const t = e.results[i][0].transcript;
+        if(e.results[i].isFinal) final += t;
+        else partial += t;
+      }
+      if(final){
+        const cleaned = final.trim();
+        el.transcript.innerHTML = `<span class="partial">${escapeHtml(cleaned)}</span>`;
+        // Ignore empty / single-character noise blips that aren't real commands.
+        if(cleaned.replace(/[^a-z0-9]/gi, '').length >= 2){
+          handleTranscript(cleaned);
+        }
+      }else if(partial){
+        el.transcript.innerHTML = `<span class="partial">${escapeHtml(partial)}</span>`;
+      }
+    };
+
+    recognition.onerror = (e) => {
+      console.log('SR error:', e.error);
+      // auto-restart on most errors after a brief delay
+      if(e.error === 'not-allowed'){
+        el.transcript.textContent = 'Microphone blocked. Check permissions.';
+        return;
+      }
+      setTimeout(() => {
+        if(micOn && state !== STATES.THINK && state !== STATES.SPEAK){
+          startListening();
+        }
+      }, 400);
+    };
+
+    recognition.onend = () => {
+      // auto-restart listening when idle
+      if(micOn && state !== STATES.THINK && state !== STATES.SPEAK){
+        setState(STATES.IDLE, 'ready');
+        setTimeout(startListening, 200);
+      }
+    };
+  }
+
+  function startListening(){
+    if(!recognition || !micOn) return;
+    if(state === STATES.THINK || state === STATES.SPEAK) return;
+    try{
+      recognition.start();
+    }catch(e){
+      // already started or other error — will retry via onend
+    }
+  }
+
+  function escapeHtml(t){
+    const d = document.createElement('div');
+    d.textContent = t;
+    return d.innerHTML;
+  }
+
+  // ================================================================
+  //  HANDLE TRANSCRIPT -> LLM -> TTS
+  // ================================================================
+  function renderSources(sources){
+    if(!sources || !sources.length){
+      el.sourcesWrap.classList.add('hidden');
+      el.sources.innerHTML = '';
+      return;
+    }
+    const host = (u) => { try{ return new URL(u).hostname.replace(/^www\./,''); }catch(e){ return u || ''; } };
+    let html = `<div class="src-head">web sources · ${sources.length}</div>`;
+    for(const s of sources){
+      html += `<div class="src"><span class="dot">▸</span> `
+            + `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.title || host(s.url))}</a> `
+            + `<span style="opacity:.55">— ${escapeHtml(host(s.url))}</span></div>`;
+    }
+    el.sources.innerHTML = html;
+    el.sourcesWrap.classList.remove('hidden');
+  }
+
+  async function handleTranscript(text){
+    if(!text) return;
+    setState(STATES.THINK, searchMode === 'off' ? 'processing...' : 'searching the web...');
+    try{
+      const result = await fetchReply(text);
+
+      let reply;
+      if(result.error){
+        reply = result.error;
+        el.transcript.innerHTML = `<span style="color:var(--red)">${escapeHtml(reply)}</span>`;
+        renderSources([]);
+        return; // finally block still resets state + listening
+      }
+
+      reply = result.reply;
+      el.transcript.innerHTML = `<span class="reply">${escapeHtml(reply)}</span>`;
+      renderSources(result.sources || []);
+      await speak(reply);
+    }catch(e){
+      console.error('handleTranscript error:', e);
+    }finally{
+      // CRITICAL: always return to a listening state, even if TTS or fetch failed.
+      // This is what prevents the assistant from getting stuck in "speaking...".
+      isSpeaking = false;
+      setState(STATES.IDLE, 'ready');
+      // Short cooldown so the mic doesn't capture the tail of our own TTS
+      // (echo loop when using speakers instead of headphones).
+      setTimeout(startListening, 500);
+    }
+  }
+
+  // Detect if we're on the proxy port or the preview server
+  const API_URL = (location.port === '8765')
+    ? '/api/chat'
+    : 'http://127.0.0.1:8765/api/chat';
+
+  const SYSTEM_PROMPT = 'You are JARVIS, a calm, precise British AI assistant. You address the user as "sir". You are concise — reply in 1-2 short sentences. Never use exclamation marks or overly enthusiastic phrases like "Sure!" or "Certainly!". You sound like the AI from Iron Man. Never output stage directions, tags, or markdown — speak only plain prose.';
+
+  async function fetchReply(text, maxTokens){
+    maxTokens = maxTokens || 300;
+    try{
+      const res = await fetch(API_URL,{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({
+          model:'openai/gpt-oss-20b',
+          // CRITICAL: gpt-oss-20b is a reasoning model — its hidden reasoning
+          // tokens count against max_tokens. Without this, a prompt that triggers
+          // heavy reasoning (e.g. "write a poem and explain it") consumes the whole
+          // budget and the reply comes back truncated or empty.
+          reasoning_effort:'low',
+          // Proxy grounds the answer in fresh web results when needed.
+          search: searchMode,
+          messages:[
+            {role:'system',content:SYSTEM_PROMPT},
+            {role:'user',content:text}
+          ],
+          max_tokens:maxTokens,
+          temperature:0.7
+        })
+      });
+      if(!res.ok){
+        const errText = await res.text().catch(()=>'unknown error');
+        console.error('API error:', res.status, errText);
+        return {error:`Server error ${res.status}. Make sure proxy.py is running on port 8765.`};
+      }
+      const data = await res.json();
+      if(data.error){
+        console.error('API error payload:', data.error);
+        return {error:`AI error: ${String(data.error).slice(0,120)}`};
+      }
+      const choice = data.choices?.[0] || {};
+      const content = (choice.message?.content || '').trim();
+      const truncated = choice.finish_reason === 'length';
+
+      const sources = data.sources || [];
+
+      // If the reply was cut off or came back empty, retry once with a much
+      // larger budget before giving up.
+      if((!content || truncated) && maxTokens < 800){
+        console.warn('Reply truncated or empty — retrying with a larger budget');
+        return fetchReply(text, 800);
+      }
+      if(!content){
+        return {error:'The model produced no reply. Try rephrasing.'};
+      }
+      return {reply:content, sources, searched:!!data.searched};
+    }catch(e){
+      console.error('Network error:', e);
+      return {error:'Cannot reach proxy. Run: python proxy.py'};
+    }
+  }
+
+  // ================================================================
+  //  TTS — faster, queued natively for seamless playback
+  // ================================================================
+  async function speak(text){
+    setState(STATES.SPEAK, 'speaking...');
+    isSpeaking = true;
+
+    // Chrome 15s limit: chunk into sentences, but queue all at once
+    // so the browser handles seamless transitions between chunks.
+    // Strip any stray <think> blocks or markup the model may emit, so it is
+    // never read aloud.
+    const clean = text
+      .replace(/<think>[\s\S]*?<\/think>/gi, ' ')
+      .replace(/<\/?[a-zA-Z][^>]*>/g, ' ')
+      .replace(/[*_`#>]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const spoken = clean || text;
+    const sentences = spoken.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [spoken];
+    const voice = pickedVoice || pickVoice();
+
+    return new Promise(resolve => {
+      // --- Safety nets so speak() ALWAYS returns (never wedges the assistant) ---
+      const MAX_SPEAK_MS = 25000;          // hard cap — resolve no matter what
+      const startedAt = Date.now();
+      let remaining = sentences.length;
+      let hasStartedSpeaking = false;
+      let settled = false;
+
+      const finish = () => {
+        if(settled) return;
+        settled = true;
+        clearInterval(watchdog);
+        clearTimeout(hardCap);
+        clearInterval(keepAlive);
+        try { window.speechSynthesis.cancel(); } catch(e) {}
+        isSpeaking = false;
+        resolve();
+      };
+
+      if(remaining === 0){ finish(); return; }
+
+      // Watchdog: resolve when the engine reports idle AND audio actually began,
+      // or when the hard cap is hit. Avoids the Chrome "speaking stuck true" hang.
+      const watchdog = setInterval(() => {
+        if(hasStartedSpeaking &&
+           !window.speechSynthesis.speaking &&
+           window.speechSynthesis.pending === 0){
+          finish();
+        }
+        if(Date.now() - startedAt > MAX_SPEAK_MS){
+          finish();
+        }
+      }, 100);
+
+      const hardCap = setTimeout(finish, MAX_SPEAK_MS);
+
+      // Known Chrome bug: long speeches silently pause after ~15s. Periodically
+      // calling resume() keeps the queue flowing.
+      const keepAlive = setInterval(() => {
+        try { window.speechSynthesis.resume(); } catch(e) {}
+      }, 5000);
+
+      for(const sent of sentences){
+        const u = new SpeechSynthesisUtterance(sent.trim());
+        if(voice) u.voice = voice;
+        u.rate = 1.15;   // faster speech — crisp and measured
+        u.pitch = 0.92;  // slightly deeper
+        u.onstart = () => { hasStartedSpeaking = true; };
+        u.onboundary = () => { target = 0.85; };
+        u.onend = () => {
+          remaining--;
+          if(remaining <= 0) finish();
+        };
+        u.onerror = () => {
+          // one bad chunk must not wedge the whole queue
+          remaining--;
+          if(remaining <= 0) finish();
+        };
+        try { window.speechSynthesis.speak(u); } catch(e) {}
+      }
+    });
+  }
+
+  // ---- TTS voice selection -----------------------------------------
+  // Chrome loads voices asynchronously: getVoices() is often empty on the
+  // first call, which previously made the first reply use the default voice.
+  // Cache the best match and refresh it whenever the voice list changes.
+  let pickedVoice = null;
+  function pickVoice(){
+    const voices = window.speechSynthesis.getVoices();
+    if(!voices || !voices.length) return null;
+    const en = voices.filter(v => v.lang && v.lang.startsWith('en'));
+    return en.find(v => v.name.includes('Google UK English Male'))
+        || en.find(v => v.name.includes('Daniel'))
+        || en.find(v => v.name.includes('Microsoft Ryan'))
+        || en.find(v => v.name.includes('Google US English'))
+        || en[0]
+        || null;
+  }
+  pickedVoice = pickVoice();
+  window.speechSynthesis.onvoiceschanged = () => { pickedVoice = pickVoice(); };
+
+  // ================================================================
+  //  REACTOR RENDERER
+  // ================================================================
+  const cv = el.reactor;
+  const ctx = cv.getContext('2d');
+  const wrap = document.getElementById('reactor-wrap');
+
+  // Pre-rendered starfield
+  const stars = [];
+  for(let i=0;i<80;i++){
+    stars.push({a:Math.random()*Math.PI*2,r:0.38+Math.random()*0.58,s:0.2+Math.random()*0.8,d:Math.random()});
+  }
+
+  // Pre-rendered tick ring
+  const ringCanvas = document.createElement('canvas');
+  function buildRing(){
+    const dpr = Math.min(window.devicePixelRatio||1, 1.5);
+    const S = Math.round(Math.max(wrap.clientWidth, wrap.clientHeight) * dpr);
+    ringCanvas.width = S; ringCanvas.height = S;
+    const c = ringCanvas.getContext('2d');
+    c.setTransform(dpr,0,0,dpr,0,0);
+    const R = S/dpr/2, cx=R, cy=R;
+    c.strokeStyle = 'rgba(0,212,255,0.55)';
+    c.lineWidth = 1;
+    for(let i=0;i<96;i++){
+      const ang = i/96*Math.PI*2;
+      const long = (i%8===0);
+      const r1 = R*0.855, r2 = R*(long?0.795:0.825);
+      c.globalAlpha = long?0.9:0.32;
+      c.beginPath();
+      c.moveTo(cx+Math.cos(ang)*r1, cy+Math.sin(ang)*r1);
+      c.lineTo(cx+Math.cos(ang)*r2, cy+Math.sin(ang)*r2);
+      c.stroke();
+    }
+  }
+  buildRing();
+
+  function sizeReactor(){
+    const dpr = Math.min(window.devicePixelRatio||1, 1.5);
+    const r = wrap.getBoundingClientRect();
+    cv.width = Math.round(r.width*dpr);
+    cv.height = Math.round(r.height*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  sizeReactor();
+  window.addEventListener('resize', () => { sizeReactor(); buildRing(); });
+
+  const t0 = performance.now();
+  const bins = new Uint8Array(128);
+
+  function frame(now){
+    const t = (now - t0)/1000;
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    const R = Math.min(w,h)/2;
+    const cx = w/2, cy = h/2;
+
+    // mic amplitude
+    if(micOn && analyser && state === STATES.LISTEN){
+      analyser.getByteFrequencyData(bins);
+      let sum = 0;
+      for(let i=0;i<64;i++) sum += bins[i];
+      target = Math.max(0.1, Math.min(1, (sum/64)/90));
+    } else if(state !== STATES.SPEAK){
+      const breathe = 0.14 + 0.06*Math.sin(t*2.1) + 0.03*Math.sin(t*5.3);
+      target = target*0.92 + breathe*0.08;
+    }
+    amp += (target - amp) * 0.14;
+
+    ctx.clearRect(0,0,w,h);
+
+    // starfield
+    for(const s of stars){
+      const ang = s.a + t*0.012*s.s;
+      const rr = R*(0.48 + 0.6*s.s);
+      const x = cx + Math.cos(ang)*rr;
+      const y = cy + Math.sin(ang)*rr;
+      const flicker = 0.5 + 0.5*Math.sin(t*3 + s.d*10);
+      ctx.fillStyle = `rgba(140,220,255,${(0.08 + 0.22*s.s)*flicker})`;
+      ctx.fillRect(x,y,1.2,1.2);
+    }
+
+    // outer rings
+    const speedMult = state===STATES.THINK ? 5.5 : 1;
+    for(let k=0;k<3;k++){
+      const rad = R*(0.92 - k*0.09);
+      ctx.save();
+      ctx.translate(cx,cy);
+      ctx.rotate(t*(0.08 + k*0.06)*speedMult * (k%2?-1:1));
+      ctx.strokeStyle = `rgba(0,212,255,${0.22 - k*0.06})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0,0,rad, 0.25, Math.PI*1.32);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0,0,rad, Math.PI*1.58, Math.PI*1.88);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // tick ring
+    ctx.save();
+    ctx.translate(cx,cy);
+    ctx.rotate(t*0.045*speedMult);
+    ctx.globalAlpha = 0.45 + amp*0.55;
+    ctx.drawImage(ringCanvas, -R, -R, R*2, R*2);
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // waveform ring
+    const N = 72;
+    for(let i=0;i<N;i++){
+      const ang = -Math.PI/2 + i/N*Math.PI*2;
+      let v;
+      if(micOn && analyser && state === STATES.LISTEN){
+        v = bins[Math.floor(i/N*bins.length*0.7)] / 255;
+      } else {
+        v = 0.5 + 0.5*Math.sin(t*3.2 + i*0.44)*Math.sin(t*1.5 + i*0.09);
+      }
+      const len = R*(0.03 + v*amp*0.28);
+      const r1 = R*0.74, r2 = r1 + len;
+      const isSpeak = state === STATES.SPEAK;
+      const hue = isSpeak ? '230,247,255' : state===STATES.LISTEN ? '0,255,200' : state===STATES.THINK ? '255,176,32' : '0,212,255';
+      ctx.strokeStyle = `rgba(${hue},${0.28 + v*0.6})`;
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx+Math.cos(ang)*r1, cy+Math.sin(ang)*r1);
+      ctx.lineTo(cx+Math.cos(ang)*r2, cy+Math.sin(ang)*r2);
+      ctx.stroke();
+    }
+
+    // core glow
+    const coreR = R*(0.18 + amp*0.1);
+    const coreCol = state===STATES.LISTEN ? '0,255,200'
+                  : state===STATES.THINK  ? '255,176,32'
+                  : state===STATES.SPEAK  ? '230,247,255'
+                  : '0,212,255';
+    const g = ctx.createRadialGradient(cx,cy,coreR*0.12,cx,cy,coreR*2.1);
+    g.addColorStop(0, `rgba(${coreCol},${0.4 + amp*0.45})`);
+    g.addColorStop(0.45, `rgba(${coreCol},0.08)`);
+    g.addColorStop(1, `rgba(${coreCol},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx,cy,coreR*2.1,0,Math.PI*2); ctx.fill();
+
+    // triangular reactor
+    ctx.save();
+    ctx.translate(cx,cy);
+    ctx.rotate(t*0.55*speedMult);
+    ctx.strokeStyle = `rgba(${coreCol},${0.5 + amp*0.4})`;
+    ctx.lineWidth = 1.3;
+    for(let k2=0;k2<2;k2++){
+      ctx.beginPath();
+      for(let p=0;p<3;p++){
+        const a = -Math.PI/2 + p/3*Math.PI*2 + k2*Math.PI/3;
+        const rr = coreR*(k2?0.58:1);
+        const X = Math.cos(a)*rr, Y = Math.sin(a)*rr;
+        p?ctx.lineTo(X,Y):ctx.moveTo(X,Y);
+      }
+      ctx.closePath(); ctx.stroke();
+    }
+    // inner hexagon
+    ctx.beginPath();
+    for(let p=0;p<6;p++){
+      const a = p/6*Math.PI*2;
+      const rr = coreR*0.32;
+      const X = Math.cos(a)*rr, Y = Math.sin(a)*rr;
+      p?ctx.lineTo(X,Y):ctx.moveTo(X,Y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = `rgba(${coreCol},${0.35 + amp*0.3})`;
+    ctx.stroke();
+    ctx.restore();
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# secrets
+.env
+
+# agent workspace (not part of the project)
+.workbuddy-ai/
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# os / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# scratch
+_*.html
+_*.js
+_*.py
+_*.png
+_*.log

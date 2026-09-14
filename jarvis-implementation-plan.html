@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S. — Implementation Plan</title>
+<style>
+  :root{
+    --bg:#04070d;--panel:rgba(10,20,34,.72);--panel-solid:#0a1422;
+    --line:rgba(0,212,255,.18);--line-hot:rgba(0,212,255,.5);
+    --cyan:#00d4ff;--cyan-dim:#1b6b85;--mint:#00ffc8;--amber:#ffb020;--red:#ff4d5e;
+    --ink:#dbe9f5;--ink-dim:#7d97ad;--ink-faint:#4d6478;
+    --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.65;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+  body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(900px 520px at 50% -12%, rgba(0,150,220,.16), transparent 70%),radial-gradient(700px 400px at 90% 110%, rgba(0,255,200,.06), transparent 70%)}
+  body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:60;opacity:.5;background:repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px);mix-blend-mode:multiply}
+  .wrap{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:0 28px 120px}
+
+  header.hero{padding:60px 0 40px;text-align:center}
+  h1{font-size:clamp(26px,5vw,42px);font-weight:200;letter-spacing:.16em;color:#f2fbff;text-shadow:0 0 30px rgba(0,212,255,.42);margin-bottom:10px}
+  h1 b{font-weight:600;color:var(--cyan);text-shadow:0 0 26px rgba(0,212,255,.85)}
+  .sub{font-family:var(--mono);font-size:12px;letter-spacing:.22em;color:var(--ink-dim);text-transform:uppercase}
+
+  section{margin-top:64px;scroll-margin-top:20px}
+  .sec-head{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+  .sec-head .idx{font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--cyan);border:1px solid var(--line-hot);padding:3px 9px;border-radius:2px;background:rgba(0,212,255,.07);flex:none}
+  .sec-head h2{font-size:20px;font-weight:400;letter-spacing:.06em;color:#e8f6ff;text-shadow:0 0 20px rgba(0,212,255,.25)}
+  .sec-head::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,var(--line-hot),transparent)}
+  .lede{color:var(--ink-dim);font-size:14px;margin-bottom:18px;max-width:78ch}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px 22px;backdrop-filter:blur(8px);position:relative;margin-bottom:16px}
+  .panel::before,.panel::after{content:'';position:absolute;width:12px;height:12px;border:1px solid var(--line-hot);pointer-events:none}
+  .panel::before{top:-1px;left:-1px;border-right:0;border-bottom:0}
+  .panel::after{bottom:-1px;right:-1px;border-left:0;border-top:0}
+
+  .grid{display:grid;gap:14px}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+  .g3{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+
+  .spec{background:rgba(0,212,255,.045);border:1px solid var(--line);border-radius:5px;padding:14px 16px}
+  .spec .k{font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:6px}
+  .spec .v{font-family:var(--mono);font-size:16px;color:var(--cyan);text-shadow:0 0 12px rgba(0,212,255,.35)}
+  .spec .n{font-size:12px;color:var(--ink-dim);margin-top:4px}
+
+  .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}
+  thead th{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);text-align:left;padding:11px 12px;border-bottom:1px solid var(--line-hot);background:rgba(0,212,255,.06);white-space:nowrap;font-weight:400}
+  tbody td{padding:10px 12px;border-bottom:1px solid rgba(0,212,255,.08);color:var(--ink);vertical-align:top}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:rgba(0,212,255,.04)}
+  td.mono,.mono{font-family:var(--mono);font-size:12px}
+  .win{color:var(--mint);font-weight:600}.mid{color:var(--amber)}.bad{color:var(--red)}.dim{color:var(--ink-dim)}
+  .tag{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.06em;padding:2px 7px;border-radius:2px;border:1px solid var(--line-hot);color:var(--cyan);background:rgba(0,212,255,.08);white-space:nowrap}
+  .tag.g{border-color:rgba(0,255,200,.45);color:var(--mint);background:rgba(0,255,200,.07)}
+  .tag.r{border-color:rgba(255,77,94,.45);color:var(--red);background:rgba(255,77,94,.07)}
+  .tag.a{border-color:rgba(255,176,32,.45);color:var(--amber);background:rgba(255,176,32,.07)}
+
+  .note{border-left:2px solid var(--amber);background:rgba(255,176,32,.055);padding:12px 16px;border-radius:0 5px 5px 0;font-size:13.5px;color:var(--ink);margin-top:14px}
+  .note b{color:var(--amber);font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;display:block;margin-bottom:5px}
+  .note.ok{border-left-color:var(--mint);background:rgba(0,255,200,.05)}
+  .note.ok b{color:var(--mint)}
+  .note.red{border-left-color:var(--red);background:rgba(255,77,94,.05)}
+  .note.red b{color:var(--red)}
+
+  .ecase{background:rgba(4,10,18,.9);border:1px solid var(--line);border-radius:5px;padding:14px 16px;margin-bottom:10px}
+  .ecase .id{font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:var(--cyan);text-transform:uppercase;margin-bottom:6px}
+  .ecase h4{font-size:14px;font-weight:500;color:#eefaff;margin-bottom:6px}
+  .ecase p{font-size:13px;color:var(--ink-dim);margin-bottom:6px}
+  .ecase .mit{font-size:12px;color:var(--mint);font-family:var(--mono)}
+  .ecase .fallback{font-size:12px;color:var(--amber);font-family:var(--mono)}
+
+  .tree{font-family:var(--mono);font-size:12.5px;color:var(--ink-dim);line-height:1.9;white-space:pre}
+  .tree .d{color:var(--cyan-dim)}.tree .f{color:var(--ink-faint)}
+
+  .phase{border:1px solid var(--line);border-radius:6px;padding:18px;background:var(--panel);display:flex;flex-direction:column;gap:9px;margin-bottom:12px}
+  .phase.rec{border-color:var(--line-hot);box-shadow:0 0 30px rgba(0,212,255,.1)}
+  .phase .badge{font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--cyan)}
+  .phase h3{font-size:17px;font-weight:500;color:#eefaff}
+  .phase ul{list-style:none;font-size:13px;color:var(--ink-dim);display:flex;flex-direction:column;gap:5px}
+  .phase li::before{content:'▸ ';color:var(--cyan);font-size:11px}
+  .phase .foot{font-family:var(--mono);font-size:11px;color:var(--ink-faint);border-top:1px dashed var(--line);padding-top:8px;margin-top:auto}
+
+  .toc{position:sticky;top:10px;z-index:50;background:rgba(4,7,13,.92);border:1px solid var(--line);border-radius:6px;padding:14px 18px;backdrop-filter:blur(10px);margin-bottom:24px}
+  .toc h3{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--cyan);margin-bottom:10px}
+  .toc ul{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 18px}
+  .toc a{color:var(--ink-dim);text-decoration:none;font-size:13px;font-family:var(--mono)}
+  .toc a:hover{color:var(--cyan)}
+
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:13.5px}
+  .kv dt{font-family:var(--mono);font-size:11.5px;color:var(--cyan);letter-spacing:.06em;white-space:nowrap}
+  .kv dd{color:var(--ink-dim)}
+
+  footer{margin-top:70px;text-align:center;font-family:var(--mono);font-size:10.5px;letter-spacing:.24em;color:var(--ink-faint);text-transform:uppercase}
+
+  @media (max-width:620px){.wrap{padding:0 16px 80px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>IMPLEMENTATION <b>PLAN</b></h1>
+  <div class="sub">J.A.R.V.I.S. voice assistant · complete build specification</div>
+</header>
+
+<nav class="toc">
+  <h3>Navigation</h3>
+  <ul>
+    <li><a href="#s0">00. Executive summary</a></li>
+    <li><a href="#s1">01. Constraints &amp; assumptions</a></li>
+    <li><a href="#s2">02. File tree</a></li>
+    <li><a href="#s3">03. Dependency matrix</a></li>
+    <li><a href="#s4">04. Phase A — Browser prototype</a></li>
+    <li><a href="#s5">05. Phase B — Python engine</a></li>
+    <li><a href="#s6">06. Phase C — Offline brain</a></li>
+    <li><a href="#s7">07. Edge case catalog</a></li>
+    <li><a href="#s8">08. Risk register</a></li>
+    <li><a href="#s9">09. Testing strategy</a></li>
+    <li><a href="#s10">10. Configuration schema</a></li>
+    <li><a href="#s11">11. Go / no-go criteria</a></li>
+  </ul>
+</nav>
+
+<!-- ============ 00 EXECUTIVE SUMMARY ============ -->
+<section id="s0">
+  <div class="sec-head"><span class="idx">00</span><h2>Executive summary</h2></div>
+  <div class="grid g3">
+    <div class="spec"><div class="k">Owner</div><div class="v">Sparsh Mishra</div><div class="n">Mumbai, India (IST, UTC+5:30)</div></div>
+    <div class="spec"><div class="k">Machine</div><div class="v">Intel 6C / 12T</div><div class="n">24 GB RAM · iGPU · Windows 11</div></div>
+    <div class="spec"><div class="k">Build target</div><div class="v">Tier B</div><div class="n">Local voice + cloud brain + HUD</div></div>
+  </div>
+  <p class="lede" style="margin-top:18px">
+    This plan defines a <b>three-phase build</b> for a JARVIS-style voice assistant. Phase A is a single-file browser prototype that proves the interaction loop and visual language in under an hour. Phase B is the real system: a Python engine handling microphone input, wake-word detection, streaming speech-to-text, cloud LLM calls, local text-to-speech, and a WebSocket bridge to a browser-based heads-up display. Phase C swaps the cloud brain for an entirely local model at the cost of conversational speed.
+  </p>
+  <p class="lede">
+    The total on-disk model footprint is <b>~350 MB</b>. The expected end-to-end latency (you finish speaking to JARVIS starts replying) is <b>0.7–1.4 seconds</b> with sentence-level streaming. Raw audio never leaves the machine; only text goes to the cloud LLM.
+  </p>
+</section>
+
+<!-- ============ 01 CONSTRAINTS ============ -->
+<section id="s1">
+  <div class="sec-head"><span class="idx">01</span><h2>Constraints &amp; assumptions</h2></div>
+  <div class="grid g2">
+    <div class="panel">
+      <div class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--cyan);margin-bottom:12px">HARD CONSTRAINTS</div>
+      <dl class="kv">
+        <dt>CPU only</dt><dd>No GPU compute available. All inference must run on 6 cores / 12 threads with AVX2.</dd>
+        <dt>250M param ceiling</dt><dd>Real-time voice models must fit within ~250M parameters to avoid thermal throttling and unacceptable latency.</dd>
+        <dt>Windows 11</dt><dd>All paths, process spawning, audio APIs, and console encoding must work on Windows. No Linux-only dependencies.</dd>
+        <dt>Path with spaces</dt><dd>Project lives at <span class="mono">C:\Users\Splash\Desktop\ai voice\</span>. Every script, config reference, and shell command must quote it.</dd>
+        <dt>Mic permission</dt><dd>Windows microphone privacy settings may block Python from accessing the mic. Must detect and warn.</dd>
+        <dt>No AVX-512</dt><dd>Some quantized kernels (Q6_K, I2_S) may fall back to scalar code. Acceptable but noted.</dd>
+      </dl>
+    </div>
+    <div class="panel">
+      <div class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--cyan);margin-bottom:12px">ASSUMPTIONS</div>
+      <dl class="kv">
+        <dt>Primary browser</dt><dd>Chrome or Edge. Firefox lacks Web Speech API; Safari has partial support. Phase B uses WebSocket so any modern browser works.</dd>
+        <dt>Network</dt><dd>Stable broadband for LLM calls. Groq free tier used. Fallback to Gemini Flash if Groq fails.</dd>
+        <dt>Audio output</dt><dd>Headphones strongly recommended. Without them, JARVIS's own TTS output feeds back into the microphone, creating echo loops.</dd>
+        <dt>Python 3.13</dt><dd>Managed runtime at <span class="mono">.workbuddy-ai\binaries\python\versions\3.13.12</span>. All packages verified available on 3.13.</dd>
+        <dt>One user</dt><dd>No multi-user or concurrent session support. Single instance of the engine, single browser tab.</dd>
+        <dt>Indian English</dt><dd>STT models trained primarily on US/UK English. Indian accent WER may be 10–30% higher. Mitigation: prompt biasing and accent-aware model selection.</dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 02 FILE TREE ============ -->
+<section id="s2">
+  <div class="sec-head"><span class="idx">02</span><h2>File tree</h2></div>
+  <div class="panel">
+    <div class="tree">
+<span class="d">ai voice/</span>
+<span class="d">  .env</span>                          <span class="f"># secrets (gitignored)</span>
+<span class="d">  .gitignore</span>
+<span class="d">  config.yaml</span>                   <span class="f"># all tunable parameters</span>
+<span class="d">  requirements.txt</span>
+<span class="d">  run.bat</span>                       <span class="f"># one-click launcher</span>
+<span class="d">  engine/</span>
+<span class="d">    __init__.py</span>
+<span class="d">    audio_io.py</span>                 <span class="f"># mic capture + speaker output</span>
+<span class="d">    wake.py</span>                     <span class="f"># openWakeWord + VAD</span>
+<span class="d">    stt.py</span>                      <span class="f"># Moonshine streaming</span>
+<span class="d">    tts.py</span>                      <span class="f"># Kokoro synthesis + playback</span>
+<span class="d">    brain.py</span>                    <span class="f"># Groq streaming + tool dispatch</span>
+<span class="d">    tools.py</span>                    <span class="f"># time, weather, notes, apps</span>
+<span class="d">    server.py</span>                   <span class="f"># WebSocket bridge (127.0.0.1)</span>
+<span class="d">    state.py</span>                    <span class="f"># conversation memory + context</span>
+<span class="d">    logger.py</span>                   <span class="f"># structured debug logging</span>
+<span class="d">  ui/</span>
+<span class="d">    index.html</span>                  <span class="f"># HUD (canvas + WebSocket client)</span>
+<span class="d">    style.css</span>
+<span class="d">    hud.js</span>                      <span class="f"># reactor renderer + audio viz</span>
+<span class="d">    audio.js</span>                    <span class="f"># Web Audio playback + analyser</span>
+<span class="d">  models/</span>                       <span class="f"># downloaded weights (gitignored)</span>
+<span class="d">    .gitkeep</span>
+<span class="d">  tests/</span>
+<span class="d">    test_stt.py</span>
+<span class="d">    test_tts.py</span>
+<span class="d">    test_wake.py</span>
+<span class="d">    test_latency.py</span>
+<span class="d">  docs/</span>
+<span class="d">    jarvis-research.html</span>        <span class="f"># existing research report</span>
+<span class="d">    jarvis-implementation-plan.html</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 03 DEPENDENCIES ============ -->
+<section id="s3">
+  <div class="sec-head"><span class="idx">03</span><h2>Dependency matrix</h2></div>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>Package</th><th>Version</th><th>Purpose</th><th>Size</th><th>Windows risk</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">moonshine-voice</td><td class="mono">0.1.5</td><td>Streaming STT (Tiny/Small/Medium)</td><td class="mono">~35–240 MB</td><td class="win">Low · pure Python + ONNX</td></tr>
+        <tr><td class="mono">kokoro-onnx</td><td class="mono">0.6.1</td><td>TTS inference</td><td class="mono">~92 MB</td><td class="mid">Medium · needs espeak-ng or misaki phonemizer</td></tr>
+        <tr><td class="mono">onnxruntime</td><td class="mono">1.30.0</td><td>ONNX inference engine</td><td class="mono">~180 MB</td><td class="win">Low · official Windows wheels</td></tr>
+        <tr><td class="mono">openwakeword</td><td class="mono">0.6.0</td><td>Wake word detection</td><td class="mono">~50 MB</td><td class="win">Low · ONNX-based</td></tr>
+        <tr><td class="mono">sounddevice</td><td class="mono">0.5.6</td><td>Real-time audio I/O</td><td class="mono">~2 MB</td><td class="mid">Medium · needs PortAudio DLL on Windows</td></tr>
+        <tr><td class="mono">numpy</td><td class="mono">2.x</td><td>Numeric arrays</td><td class="mono">~30 MB</td><td class="win">Low</td></tr>
+        <tr><td class="mono">scipy</td><td class="mono">1.14+</td><td>Resampling, signal processing</td><td class="mono">~50 MB</td><td class="win">Low</td></tr>
+        <tr><td class="mono">httpx</td><td class="mono">0.27+</td><td>Async HTTP for LLM + weather</td><td class="mono">~3 MB</td><td class="win">Low</td></tr>
+        <tr><td class="mono">websockets</td><td class="mono">13+</td><td>WebSocket server</td><td class="mono">~1 MB</td><td class="win">Low</td></tr>
+        <tr><td class="mono">pyyaml</td><td class="mono">6.0+</td><td>Config parsing</td><td class="mono">~1 MB</td><td class="win">Low</td></tr>
+        <tr><td class="mono">python-dotenv</td><td class="mono">1.0+</td><td>Secret loading</td><td class="mono">&lt;1 MB</td><td class="win">Low</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note"><b>Total first-install footprint</b>
+    ~450 MB of Python packages + ~350 MB of downloaded models = <b>~800 MB</b>. Well within the 110 GB free disk space. First run downloads models automatically from HuggingFace.</div>
+</section>
+
+<!-- ============ 04 PHASE A ============ -->
+<section id="s4">
+  <div class="sec-head"><span class="idx">04</span><h2>Phase A — Browser prototype</h2></div>
+  <p class="lede">A single HTML file that proves the interaction loop and locks the visual language. No Python, no installs, no downloads. Uses the browser's built-in Web Speech API for STT/TTS and Groq (via a tiny proxy) for the brain.</p>
+
+  <div class="phase">
+    <div class="badge">Phase A · 1–2 hours</div>
+    <h3>What it proves</h3>
+    <ul>
+      <li>The arc-reactor HUD feels right at 60 fps on your iGPU</li>
+      <li>Speech recognition latency is acceptable via Web Speech API</li>
+      <li>The conversation flow (wake → listen → think → speak → idle) works</li>
+      <li>The visual state machine (4 states × 4 colors) communicates clearly</li>
+    </ul>
+    <div class="foot">Deliverable: <span class="mono">jarvis-prototype.html</span> · open in Chrome/Edge</div>
+  </div>
+
+  <div class="panel">
+    <div class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--cyan);margin-bottom:14px">PHASE A EDGE CASES &amp; MITIGATIONS</div>
+
+    <div class="ecase">
+      <div class="id">EC-A-01</div>
+      <h4>Web Speech API sends audio to Google servers</h4>
+      <p>The browser's <span class="mono">SpeechRecognition</span> streams raw audio to Google (not local). For a prototype this is acceptable; for the real build we replace it with Moonshine.</p>
+      <div class="mit">Mitigation: clearly label the prototype as "cloud STT"; real build uses local Moonshine.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-A-02</div>
+      <h4>Chrome only — Firefox has no SpeechRecognition</h4>
+      <p>Firefox does not implement the Web Speech API. Safari has it but with different behavior. The prototype is Chrome/Edge-only.</p>
+      <div class="mit">Mitigation: detect missing API and show a clear error: "Open this in Chrome or Edge."</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-A-03</div>
+      <h4>CORS blocks browser-to-Groq calls</h4>
+      <p>Groq's API does not send <span class="mono">Access-Control-Allow-Origin</span> headers. A browser <span class="mono">fetch()</span> to Groq will be blocked by CORS policy.</p>
+      <div class="mit">Mitigation: use a 20-line Python proxy (<span class="mono">python -m http.server</span> + a small reverse proxy) OR use Gemini Flash (which does allow browser CORS). For the prototype, a local proxy is simplest.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-A-04</div>
+      <h4>API key visible in client-side JavaScript</h4>
+      <p>If Groq is called directly from JS, the key is visible in DevTools → Sources. Even with a proxy, the key may leak in network tab headers.</p>
+      <div class="mit">Mitigation: the proxy adds the Authorization header server-side; JS never sees the key. Acceptable for a local-only prototype.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-A-05</div>
+      <h4>speechSynthesis gives no audio stream for visualization</h4>
+      <p>The browser TTS API plays directly to speakers. You cannot attach an <span class="mono">AnalyserNode</span> to it for waveform visualization.</p>
+      <div class="mit">Mitigation: drive the reactor with synthetic envelopes triggered by <span class="mono">onboundary</span> events. Good enough for a prototype. Phase B uses real PCM buffers.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-A-06</div>
+      <h4>speechSynthesis cuts off long text (&gt; ~15s)</h4>
+      <p>Chrome imposes a ~15-second limit per utterance. Long replies get truncated mid-sentence.</p>
+      <div class="mit">Mitigation: chunk text into sentences and queue multiple <span class="mono">SpeechSynthesisUtterance</span> objects. Detect sentence boundaries with a simple regex.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-A-07</div>
+      <h4>Autoplay policy blocks audio on first load</h4>
+      <p>Browsers require a user gesture (click, keypress) before audio can play. The TTS will silently fail on first load.</p>
+      <div class="mit">Mitigation: show a "Click to activate JARVIS" overlay. After the first click, autoplay is permitted for the session.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-A-08</div>
+      <h4>Voices load asynchronously</h4>
+      <p><span class="mono">speechSynthesis.getVoices()</span> returns an empty array initially. The voices populate after a <span class="mono">voiceschanged</span> event.</p>
+      <div class="mit">Mitigation: wait for the event before offering voice selection. Default to the first English voice if the event never fires.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-A-09</div>
+      <h4>Recognition stops after silence</h4>
+      <p><span class="mono">SpeechRecognition</span> auto-stops when the user pauses. It does not restart automatically.</p>
+      <div class="mit">Mitigation: on <span class="mono">onend</span>, check if JARVIS is still in listening mode and call <span class="mono">.start()</span> again. Filter out empty results to avoid loops.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-A-10</div>
+      <h4>file:// protocol may block mic permission</h4>
+      <p>Opening an HTML file directly from disk (<span class="mono">file://</span>) sometimes causes Chrome to deny microphone access without a prompt.</p>
+      <div class="mit">Mitigation: serve the file over <span class="mono">http://localhost</span> using Python's built-in HTTP server: <span class="mono">python -m http.server 8000</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 05 PHASE B ============ -->
+<section id="s5">
+  <div class="sec-head"><span class="idx">05</span><h2>Phase B — Python engine + browser HUD</h2></div>
+  <p class="lede">The real system. A Python process owns the microphone, the models, and the LLM. A browser tab owns the visuals. They communicate over a local WebSocket. This is the recommended target.</p>
+
+  <div class="phase rec">
+    <div class="badge">Phase B · recommended · 4–6 hours</div>
+    <h3>Component responsibilities</h3>
+    <ul>
+      <li><b>audio_io.py</b> — captures 16 kHz mono from default mic; plays WAV chunks to default speaker</li>
+      <li><b>wake.py</b> — runs openWakeWord "Hey Jarvis" on every 80ms frame; uses Silero VAD for end-of-turn</li>
+      <li><b>stt.py</b> — Moonshine Small Streaming (123M); emits partial transcripts as user speaks</li>
+      <li><b>brain.py</b> — Groq streaming (openai/gpt-oss-20b); dispatches tool calls; caps context at 8k tokens</li>
+      <li><b>tts.py</b> — Kokoro-82M q8; synthesizes sentences as they complete; pre-buffers next chunk</li>
+      <li><b>server.py</b> — WebSocket on 127.0.0.1:8765; pushes state + audio chunks; receives commands</li>
+      <li><b>hud.js</b> — Canvas 2D reactor at 60 fps; WebSocket client; Web Audio playback with AnalyserNode</li>
+    </ul>
+    <div class="foot">Deliverable: <span class="mono">run.bat</span> → double-click → JARVIS lives</div>
+  </div>
+
+  <div class="panel">
+    <div class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--cyan);margin-bottom:14px">PHASE B EDGE CASES &amp; MITIGATIONS</div>
+
+    <div class="ecase">
+      <div class="id">EC-B-01</div>
+      <h4>Moonshine model download fails on first run</h4>
+      <p><span class="mono">moonshine-voice</span> downloads ONNX models from HuggingFace on first use. If HuggingFace is down or rate-limited, the engine crashes on startup.</p>
+      <div class="mit">Mitigation: pre-download models during setup with <span class="mono">moonshine-voice</span>'s CLI. Cache them in <span class="mono">models/</span>. If download fails, fall back to faster-whisper <span class="mono">base.en</span> (already cached via pip).</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-02</div>
+      <h4>Indian English accent → higher WER</h4>
+      <p>Moonshine is trained primarily on US/UK English. Indian accent pronunciation of words like "schedule," "data," and proper nouns may see 10–30% higher error rates.</p>
+      <div class="mit">Mitigation A: use an <span class="mono">initial_prompt</span> containing common names and terms ("Sparsh", "Mumbai", "JARVIS"). Mitigation B: test both Moonshine Small and faster-whisper base.en with prompt bias; keep the one with lower WER on your voice. Mitigation C: if accuracy is unacceptable, use Groq's hosted whisper-large-v3-turbo (cloud, but extremely fast and accurate).</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-03</div>
+      <h4>Kokoro phonemizer fails on Windows</h4>
+      <p>Kokoro uses <span class="mono">misaki</span> for English phonemization, which is pure Python. However some voice pipelines fall back to <span class="mono">espeak-ng</span>, which requires a Windows binary and path configuration.</p>
+      <div class="mit">Mitigation: use <span class="mono">kokoro-onnx</span> with the <span class="mono">misaki</span> backend explicitly. If espeak-ng is required, bundle a portable Windows build in <span class="mono">tools/</span> and set <span class="mono">ESPEAK_DATA_PATH</span> in the launcher script.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-04</div>
+      <h4>PortAudio not found on Windows</h4>
+      <p><span class="mono">sounddevice</span> depends on the PortAudio library. On Windows, the pip wheel bundles a DLL, but antivirus software sometimes quarantines it.</p>
+      <div class="mit">Mitigation: if <span class="mono">import sounddevice</span> fails, show a clear error with a download link. Alternative: use <span class="mono">pyaudio</span> as a fallback (heavier but more common on Windows).</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-05</div>
+      <h4>Echo loop — JARVIS hears himself</h4>
+      <p>When JARVIS speaks, his own voice comes out of the speakers and feeds back into the microphone. This triggers the wake word again, creating an infinite loop.</p>
+      <div class="mit">Mitigation A (strongly recommended): wear headphones. Mitigation B: implement half-duplex mode — mute the microphone while TTS is playing. Mitigation C: acoustic echo cancellation (AEC) via <span class="mono">webrtcvad</span> or Windows system AEC. Mitigation D: filter out JARVIS's own output by comparing speaker signal phase with microphone input (complex, last resort).</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-06</div>
+      <h4>Microphone device selection is wrong</h4>
+      <p>Windows may have multiple audio input devices (laptop mic, headset mic, virtual cable). The default device may not be the one the user intends.</p>
+      <div class="mit">Mitigation: list available devices on first run and let the user pick. Store the device index in <span class="mono">config.yaml</span>. Provide a <span class="mono">--list-devices</span> CLI flag.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-07</div>
+      <h4>Sample rate mismatch</h4>
+      <p>Moonshine and openWakeWord expect 16 kHz. Windows default is often 44.1 or 48 kHz. Recording at the wrong rate causes garbled audio.</p>
+      <div class="mit">Mitigation: request 16 kHz from <span class="mono">sounddevice</span>. If the device doesn't support it, record at native rate and resample with <span class="mono">scipy.signal.resample_poly</span> or <span class="mono">librosa</span>.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-08</div>
+      <h4>Groq returns 403 / rate limited / Cloudflare 1010</h4>
+      <p>Groq's free tier has RPM (requests per minute) and TPM (tokens per minute) caps. Rapid sequential requests trigger Cloudflare's bot protection (error 1010).</p>
+      <div class="mit">Mitigation A: implement exponential backoff with jitter (0.5s, 1s, 2s, 4s). Mitigation B: add a small delay between consecutive API calls (min 500ms). Mitigation C: on 403/1010, auto-fallback to Gemini Flash free tier. Mitigation D: cache common responses (time, weather) for 60 seconds to reduce API load. Mitigation E: if all cloud providers fail, show a graceful offline message: "Network unavailable. JARVIS is in local mode."</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-09</div>
+      <h4>WebSocket port already in use</h4>
+      <p>Port 8765 may be taken by another application. The engine crashes on startup.</p>
+      <div class="mit">Mitigation: try 8765, then 8766–8770 sequentially. Print the actual bound port to console and update the browser's connection URL dynamically.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-10</div>
+      <h4>Browser cannot connect to WebSocket</h4>
+      <p>The browser tab opens before the Python engine is ready, or the engine crashes and the connection drops.</p>
+      <div class="mit">Mitigation: implement reconnection with exponential backoff in <span class="mono">hud.js</span>. Show "Waiting for engine..." with a retry counter. Auto-reload the page after 5 failed reconnects.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-11</div>
+      <h4>TTS chunk gap between sentences</h4>
+      <p>If Kokoro synthesizes one sentence at a time, there is a perceptible gap (~100–300ms) between chunks. This breaks conversational flow.</p>
+      <div class="mit">Mitigation: pre-synthesize sentence N+1 while sentence N is playing. Use a ring buffer of WAV chunks. Target a 1-chunk lookahead (pre-buffer ~500ms of audio).</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-12</div>
+      <h4>Long LLM replies overwhelm TTS queue</h4>
+      <p>A multi-paragraph reply from the LLM creates a backlog of TTS chunks. If the user interrupts, the queue must be flushed instantly.</p>
+      <div class="mit">Mitigation: maintain a cancellable TTS queue. On barge-in detection, call <span class="mono">.cancel()</span> on the current playback and clear all pending chunks. Send a "STOP" command over WebSocket to the HUD.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-13</div>
+      <h4>Barge-in detection false positives</h4>
+      <p>A cough, a door slam, or the user's own breathing may be detected as speech, interrupting JARVIS mid-sentence.</p>
+      <div class="mit">Mitigation: require sustained voice energy for 250–400ms before declaring barge-in. Use a hysteresis threshold (higher to start, lower to sustain). Filter out sounds below 200 Hz (breathing, HVAC).</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-14</div>
+      <h4>Context window grows without bound</h4>
+      <p>Conversation history accumulates indefinitely. Eventually it exceeds the LLM's context limit (8k–128k tokens) or the Groq TPM budget.</p>
+      <div class="mit">Mitigation: keep a sliding window of the last 10 exchanges. Summarize older conversation into a "memory" paragraph every 5 turns. Drop system-level context (raw tool outputs) after each turn.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-15</div>
+      <h4>Thermal throttling on sustained CPU load</h4>
+      <p>Continuous STT + TTS inference on a laptop CPU generates heat. After 10–15 minutes, the CPU may throttle, increasing latency.</p>
+      <div class="mit">Mitigation A: use Moonshine Tiny (34M) instead of Small (123M) when the CPU temperature is high. Mitigation B: add a cooldown period (5s idle) between conversation turns. Mitigation C: monitor CPU usage and warn the user if sustained load > 80%.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-16</div>
+      <h4>Windows console encoding garbles Hindi / emoji</h4>
+      <p>Python's default stdout encoding on Windows is cp1252, which cannot display Hindi, emoji, or some punctuation used in LLM replies.</p>
+      <div class="mit">Mitigation: set <span class="mono">PYTHONIOENCODING=utf-8</span> in <span class="mono">run.bat</span>. Use <span class="mono">sys.stdout.reconfigure(encoding='utf-8')</span> at engine startup.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-17</div>
+      <h4>Antivirus blocks the WebSocket server</h4>
+      <p>Windows Defender or third-party AV may flag a Python process binding to a local port as suspicious.</p>
+      <div class="mit">Mitigation: bind to 127.0.0.1 only (never 0.0.0.0). Document this in the README. If blocked, instruct the user to add a Windows Defender exclusion for the project folder.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-18</div>
+      <h4>Browser autoplay blocks TTS audio</h4>
+      <p>The Web Audio API requires a user gesture before audio can play. If the browser auto-opens the HUD without interaction, TTS is silent.</p>
+      <div class="mit">Mitigation: open the browser tab, but show an "Activate JARVIS" button. The first click unlocks audio. After that, all TTS plays automatically via the WebSocket.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-19</div>
+      <h4>Memory leak in long-running session</h4>
+      <p>Audio buffers, numpy arrays, and conversation history accumulate over hours. A session running for 4+ hours may consume several GB of RAM.</p>
+      <div class="mit">Mitigation: cap the conversation history to 50 turns. Clear audio buffers after playback. Run Python's garbage collector every 50 turns. Monitor <span class="mono">psutil.virtual_memory()</span> and warn if usage exceeds 8 GB.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-B-20</div>
+      <h4>"Hey Jarvis" wake word model unavailable</h4>
+      <p>The prebuilt openWakeWord model may be removed from the library, or its accuracy is poor for the user's voice.</p>
+      <div class="mit">Mitigation A: download and cache the ONNX file during setup. Mitigation B: if accuracy is poor, implement push-to-talk via a global hotkey (<span class="mono">keyboard</span> library or <span class="mono">pynput</span>). Mitigation C: train a custom model using the openWakeWord Colab notebook.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 06 PHASE C ============ -->
+<section id="s6">
+  <div class="sec-head"><span class="idx">06</span><h2>Phase C — Offline brain</h2></div>
+  <p class="lede">Replace the cloud LLM with a local quantized model. This makes JARVIS fully offline and private, but at the cost of conversational speed. Only pursue this if network privacy is a hard requirement.</p>
+
+  <div class="phase">
+    <div class="badge">Phase C · optional · 2–3 hours</div>
+    <h3>Changes from Phase B</h3>
+    <ul>
+      <li>Replace <span class="mono">brain.py</span> Groq calls with <span class="mono">llama-cpp-python</span> + Qwen3-4B Q4_K_M</li>
+      <li>Add <span class="mono">models/</span> download step (~2.5 GB)</li>
+      <li>Reduce max_tokens to 128 to keep replies short and fast</li>
+      <li>Add a "thinking..." state with longer duration (~2–4s)</li>
+      <li>Keep Groq as a fallback: if local model fails to load, fall back to cloud</li>
+    </ul>
+    <div class="foot">Expected speed: ~5–8 tokens/sec · 2-sentence reply = ~6–10 seconds</div>
+  </div>
+
+  <div class="panel">
+    <div class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--cyan);margin-bottom:14px">PHASE C EDGE CASES</div>
+
+    <div class="ecase">
+      <div class="id">EC-C-01</div>
+      <h4>llama-cpp-python fails to build on Windows</h4>
+      <p>The package often requires a C++ compiler and CMake, which are not present on a typical Windows machine.</p>
+      <div class="mit">Mitigation: use the prebuilt Windows wheel (<span class="mono">llama-cpp-python</span> with CUDA/AVX2). If unavailable for Python 3.13, fall back to Python 3.11. If all else fails, use <span class="mono">ollama</span> as an external process and call it via HTTP.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-C-02</div>
+      <h4>Model download is 2.5 GB and may fail</h4>
+      <p>HuggingFace or model hosting may be slow or interrupted. A partial download causes load failure.</p>
+      <div class="mit">Mitigation: use <span class="mono">huggingface_hub</span> with resume download. Verify file checksums (SHA256). If download fails, automatically fall back to Groq.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-C-03</div>
+      <h4>RAM usage spikes during model load</h4>
+      <p>Qwen3-4B Q4 may use 3–4 GB of RAM at load time. On a 24 GB machine this is fine, but if other apps are running, it may trigger paging.</p>
+      <div class="mit">Mitigation: load the model lazily (only when first needed). Warn if free RAM &lt; 6 GB. Offer to use a smaller model (Qwen3-1.5B Q4, ~1.2 GB).</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 07 EDGE CASE CATALOG ============ -->
+<section id="s7">
+  <div class="sec-head"><span class="idx">07</span><h2>Edge case catalog — cross-cutting</h2></div>
+  <p class="lede">These apply to all phases and must be handled at the architectural level, not bolted on later.</p>
+
+  <div class="grid g2">
+    <div class="ecase">
+      <div class="id">EC-X-01</div>
+      <h4>Conversation memory persistence</h4>
+      <p>JARVIS should remember context across restarts. If the engine crashes, the conversation should not reset completely.</p>
+      <div class="mit">Mitigation: write conversation history to <span class="mono">data/conversation.jsonl</span> after each turn. Load it on startup. Cap file size to 5 MB.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-X-02</div>
+      <h4>Secrets rotation</h4>
+      <p>The Groq API key may be revoked, expired, or rate-limited. The user may want to switch providers.</p>
+      <div class="mit">Mitigation: store key in <span class="mono">.env</span> (gitignored). Engine checks for key validity on startup and warns if invalid. Support multiple provider configs: <span class="mono">GROQ_API_KEY</span>, <span class="mono">GEMINI_API_KEY</span>, <span class="mono">OPENROUTER_API_KEY</span>.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-X-03</div>
+      <h4>Graceful shutdown</h4>
+      <p>Ctrl+C or closing the terminal must not corrupt the conversation log or leave audio devices locked.</p>
+      <div class="mit">Mitigation: register <span class="mono">atexit</span> and signal handlers. Release PortAudio stream, close WebSocket, flush logs. On Windows, also handle <span class="mono">SIGBREAK</span>.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-X-04</div>
+      <h4>Time zone correctness</h4>
+      <p>Sparsh is in Mumbai (IST, UTC+5:30). The engine must report local time, not UTC or system time.</p>
+      <div class="mit">Mitigation: hardcode <span class="mono">Asia/Kolkata</span> in <span class="mono">config.yaml</span>. Use <span class="mono">zoneinfo</span> (Python 3.9+) or <span class="mono">pytz</span>. All time-related tool calls must specify the timezone.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-X-05</div>
+      <h4>Weather API reliability</h4>
+      <p>Open-Meteo is free and reliable but may rate-limit or go down.</p>
+      <div class="mit">Mitigation: cache weather for 10 minutes. On failure, return "Weather service unavailable." Never crash the conversation because of a weather API failure.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-X-06</div>
+      <h4>Unicode in file paths and notes</h4>
+      <p>Sparsh may create notes with Hindi text or special characters. Windows file paths with Unicode can fail if not handled carefully.</p>
+      <div class="mit">Mitigation: always open files with <span class="mono">encoding='utf-8'</span>. Sanitize filenames to a safe subset (alphanumeric + spaces + dash). Store original title in JSON metadata.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-X-07</div>
+      <h4>Multiple JARVIS instances</h4>
+      <p>Double-clicking <span class="mono">run.bat</span> twice creates two engines fighting for the microphone and WebSocket port.</p>
+      <div class="mit">Mitigation: create a PID file (<span class="mono">.jarvis.pid</span>) on startup. If it exists and the process is alive, print "JARVIS is already running" and exit.</div>
+    </div>
+
+    <div class="ecase">
+      <div class="id">EC-X-08</div>
+      <h4>Visual state desync</h4>
+      <p>The HUD may show "speaking" while the engine has already moved to "idle" due to a dropped WebSocket message.</p>
+      <div class="mit">Mitigation: include a heartbeat ping every 2 seconds. If no heartbeat for 5 seconds, HUD shows "connection lost" and attempts reconnect. State transitions should be idempotent (receiving "speaking" twice is harmless).</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 08 RISK REGISTER ============ -->
+<section id="s8">
+  <div class="sec-head"><span class="idx">08</span><h2>Risk register</h2></div>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>Risk</th><th>Impact</th><th>Likelihood</th><th>Mitigation</th><th>Owner</th></tr></thead>
+      <tbody>
+        <tr><td>Groq free tier discontinued or key revoked</td><td class="bad">High</td><td class="mid">Medium</td><td>Multi-provider fallback (Gemini, OpenRouter). Local brain as Tier C.</td><td>config + brain.py</td></tr>
+        <tr><td>Moonshine WER too high for Indian English</td><td class="bad">High</td><td class="mid">Medium</td><td>Prompt bias, faster-whisper fallback, Groq hosted Whisper.</td><td>stt.py</td></tr>
+        <tr><td>Kokoro phonemizer breaks on Windows</td><td class="bad">High</td><td class="mid">Medium</td><td>Bundle espeak-ng portable, test misaki path first.</td><td>tts.py</td></tr>
+        <tr><td>sounddevice / PortAudio fails on Windows</td><td class="bad">High</td><td class="mid">Medium</td><td>PyAudio fallback, clear error messages, manual install guide.</td><td>audio_io.py</td></tr>
+        <tr><td>Echo loop without headphones</td><td class="mid">Medium</td><td class="win">High</td><td>Half-duplex default, headphone recommendation, AEC.</td><td>wake.py + audio_io.py</td></tr>
+        <tr><td>Thermal throttling on sustained use</td><td class="mid">Medium</td><td class="mid">Medium</td><td>Auto-downgrade to Tiny model, cooldown between turns, CPU monitor.</td><td>stt.py</td></tr>
+        <tr><td>WebSocket blocked by antivirus</td><td class="mid">Medium</td><td class="mid">Medium</td><td>Bind 127.0.0.1 only, user documentation, AV exclusion guide.</td><td>server.py</td></tr>
+        <tr><td>Memory leak over long sessions</td><td class="mid">Medium</td><td class="mid">Medium</td><td>Buffer caps, periodic GC, RAM monitor, auto-restart after 4h.</td><td>state.py + logger.py</td></tr>
+        <tr><td>Browser autoplay blocks audio</td><td class="mid">Medium</td><td class="win">High</td><td>User gesture requirement, "Activate" button, clear messaging.</td><td>hud.js</td></tr>
+        <tr><td>Project abandoned mid-build</td><td class="bad">High</td><td class="mid">Medium</td><td>Phase A is independently useful. Each phase is a working product.</td><td>architecture</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 09 TESTING ============ -->
+<section id="s9">
+  <div class="sec-head"><span class="idx">09</span><h2>Testing strategy</h2></div>
+  <div class="grid g2">
+    <div class="panel">
+      <div class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--cyan);margin-bottom:12px">UNIT TESTS (automated)</div>
+      <dl class="kv">
+        <dt>test_stt.py</dt><dd>Feed 5 known WAV files into Moonshine. Assert WER &lt; 10%. Test with Indian accent samples.</dd>
+        <dt>test_tts.py</dt><dd>Synthesize 3 sentences. Assert output is valid WAV, sample rate 24 kHz, duration &gt; 0.</dd>
+        <dt>test_wake.py</dt><dd>Feed "Hey JARVIS" audio clip. Assert detection score &gt; 0.5. Feed silence. Assert no detection.</dd>
+        <dt>test_latency.py</dt><dd>Measure STT latency, TTS latency, end-to-end latency. Assert each within budget.</dd>
+        <dt>test_tools.py</dt><dd>Call each tool (time, weather, notes). Assert valid output format and no exceptions.</dd>
+      </dl>
+    </div>
+    <div class="panel">
+      <div class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--cyan);margin-bottom:12px">INTEGRATION TESTS (manual)</div>
+      <dl class="kv">
+        <dt>Smoke test</dt><dd>Double-click run.bat. Verify HUD opens, reactor animates, mic LED activates.</dd>
+        <dt>Wake word test</dt><dd>Say "Hey JARVIS" 10 times at different volumes. Count false negatives.</dd>
+        <dt>Conversation test</dt><dd>Have a 5-minute conversation. Verify no crashes, context retained, latency acceptable.</dd>
+        <dt>Barge-in test</dt><dd>Interrupt JARVIS mid-sentence 5 times. Verify he stops immediately.</dd>
+        <dt>Echo test</dt><dd>Run without headphones. Verify no infinite loop (or detect and warn).</dd>
+        <dt>Offline test</dt><dd>Disconnect internet. Verify graceful degradation (local TTS still works, LLM shows offline message).</dd>
+        <dt>Long session test</dt><dd>Run for 2 hours. Verify no memory growth &gt; 1 GB, no thermal throttling warnings.</dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 10 CONFIG ============ -->
+<section id="s10">
+  <div class="sec-head"><span class="idx">10</span><h2>Configuration schema</h2></div>
+  <div class="panel">
+    <div class="mono" style="font-size:12px;color:var(--ink-dim);line-height:2.1;white-space:pre">
+# config.yaml — all tunable parameters for JARVIS
+audio:
+  sample_rate: 16000
+  chunk_duration_ms: 80
+  input_device: null        # null = default; set index to override
+  output_device: null
+  half_duplex: true         # mute mic while speaking
+
+wake_word:
+  model: "hey_jarvis"       # openWakeWord model name
+  threshold: 0.5
+  refractory_ms: 2000       # ignore after detection
+
+stt:
+  backend: "moonshine"      # moonshine | faster_whisper
+  model: "small_streaming"  # tiny_streaming | small_streaming | medium_streaming
+  language: "en"
+  max_tokens_per_second: 13 # non-Latin languages need higher
+
+tts:
+  backend: "kokoro"         # kokoro | sano | system
+  voice: "bm_george"        # British male, closest to JARVIS register
+  speed: 0.95
+  quantization: "q8"
+
+llm:
+  provider: "groq"
+  model: "openai/gpt-oss-20b"
+  max_tokens: 256
+  temperature: 0.7
+  system_prompt: "You are JARVIS, Sparsh's personal AI assistant..."
+  context_window: 10        # number of exchanges to remember
+
+server:
+  host: "127.0.0.1"
+  port: 8765
+  heartbeat_interval: 2
+
+hud:
+  dpr_cap: 1.5
+  idle_fps: 30
+  active_fps: 60
+
+tools:
+  weather:
+    enabled: true
+    city: "Mumbai"
+    cache_seconds: 600
+  notes:
+    enabled: true
+    directory: "data/notes"
+
+timezone: "Asia/Kolkata"
+    </div>
+  </div>
+</section>
+
+<!-- ============ 11 GO/NO-GO ============ -->
+<section id="s11">
+  <div class="sec-head"><span class="idx">11</span><h2>Go / no-go criteria</h2></div>
+  <div class="grid g2">
+    <div class="panel">
+      <div class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--mint);margin-bottom:12px">GO — PROCEED WITH BUILD</div>
+      <ul style="list-style:none;font-size:13.5px;color:var(--ink-dim);display:flex;flex-direction:column;gap:6px">
+        <li style="padding-left:16px;text-indent:-16px">▸ Phase A proves the HUD feels right at 60 fps</li>
+        <li style="padding-left:16px;text-indent:-16px">▸ STT WER on your voice is &lt; 8% (test with a 1-minute recording)</li>
+        <li style="padding-left:16px;text-indent:-16px">▸ TTS sounds natural enough to not break immersion</li>
+        <li style="padding-left:16px;text-indent:-16px">▸ End-to-end latency &lt; 2 seconds (acceptable for conversation)</li>
+        <li style="padding-left:16px;text-indent:-16px">▸ Groq key works reliably with &lt; 1 req/sec pacing</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <div class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--red);margin-bottom:12px">NO-GO — STOP AND PIVOT</div>
+      <ul style="list-style:none;font-size:13.5px;color:var(--ink-dim);display:flex;flex-direction:column;gap:6px">
+        <li style="padding-left:16px;text-indent:-16px">▸ STT WER &gt; 15% on your voice after prompt bias</li>
+        <li style="padding-left:16px;text-indent:-16px">▸ TTS sounds obviously robotic (SCOREQ &lt; 3.0)</li>
+        <li style="padding-left:16px;text-indent:-16px">▸ End-to-end latency &gt; 3 seconds even with streaming</li>
+        <li style="padding-left:16px;text-indent:-16px">▸ CPU thermal throttles within 5 minutes of use</li>
+        <li style="padding-left:16px;text-indent:-16px">▸ No viable LLM provider (all keys expired / blocked)</li>
+      </ul>
+    </div>
+  </div>
+  <div class="note ok"><b>Decision gate</b>
+    After Phase A, run the go/no-go checklist. If any no-go item is hit, we pivot before investing time in Phase B. The most likely pivot is: if Moonshine's WER on Indian English is too high, we switch STT to Groq's hosted whisper-large-v3-turbo (cloud, but still fast and accurate) while keeping TTS and visuals local.</div>
+</section>
+
+<footer>Implementation plan v1.0 · 13 September 2026 · WorkBuddy AI</footer>
+</div>
+</body>
+</html>
